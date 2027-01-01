@@ -1,0 +1,56 @@
+name: Android Build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KS: ${{ secrets.KEYSTORE_BASE64 }}
+      KSP: ${{ secrets.KEYSTORE_PASSWORD }}
+      KA: ${{ secrets.KEY_ALIAS }}
+      KP: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable}
+      - name: Siapkan folder Android
+        run: |
+          flutter create --platforms=android --org com.nuxzzdev --project-name editor .
+          rm -rf test
+          sed -i 's/android:label="editor"/android:label="NuxzzDev Editor"/' android/app/src/main/AndroidManifest.xml
+      - run: flutter pub get
+      - run: dart run flutter_launcher_icons
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter build apk --release --target-platform android-arm,android-arm64
+      - run: flutter build appbundle --release --target-platform android-arm,android-arm64
+      - name: Tanda tangan dan beri nama
+        run: |
+          mkdir out
+          APK=out/NuxzzDev-Editor-v1.7.0.apk
+          AAB=out/NuxzzDev-Editor-v1.7.0.aab
+          cp build/app/outputs/flutter-apk/app-release.apk $APK
+          cp build/app/outputs/bundle/release/app-release.aab $AAB
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > /tmp/k.jks
+            BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+            $BT/apksigner sign --ks /tmp/k.jks --ks-key-alias "$KA" --ks-pass env:KSP --key-pass env:KP $APK
+            zip -d $AAB 'META-INF/*.SF' 'META-INF/*.RSA' || true
+            jarsigner -keystore /tmp/k.jks -storepass:env KSP -keypass:env KP $AAB "$KA"
+            rm -f out/*.idsig /tmp/k.jks
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::Secrets signing belum diisi, rilis dibatalkan"; exit 1
+          else
+            echo "::warning::Memakai debug key, hanya untuk tes"
+          fi
+      - uses: actions/upload-artifact@v4
+        with: {name: NuxzzDev-Editor, path: out/*}
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with: {files: 'out/*', generate_release_notes: true}
