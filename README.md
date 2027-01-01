@@ -18,7 +18,7 @@ Lokal: jalankan langkah yang sama dengan `.github/workflows/android-build.yml`.
 Bundel editor: sumber di `js/editor.js`, dibangun dengan esbuild ke `assets/editor/editor.js`.
 
 ## Requirements & dependencies
-Flutter stable, Java 17; webview_flutter, path_provider, file_picker.
+Flutter stable, Java 21; webview_flutter, path_provider, file_picker.
 
 ## Arsitektur
 `lib/home.dart` (UI, file), `lib/terminal.dart` (shell), `js/editor.js` (engine editor).
